@@ -177,3 +177,59 @@ class TestAgentActionRequest(IntegrationTestCase):
 		with self.assertRaises(frappe.ValidationError):
 			stale_copy.approve()
 		self.assertEqual(frappe.db.count("Note", {"title": f"{PREFIX} once"}), 1)
+
+	def test_expiry_counts_from_when_the_agent_asked(self):
+		frappe.set_user(AGENT)
+		note = make_note()
+		doc = frappe.get_doc("Note", note.name)
+		doc.content = "agent edit"
+		asked = now_datetime()
+		with patch("frappe.enqueue") as enqueue:
+			with self.assertRaises(frappe.ValidationError):
+				doc.save()
+		frappe.set_user("Administrator")
+
+		from frappe_agent_guard.guard import _settings
+
+		queued = [c.kwargs for c in enqueue.call_args_list if c.args[0].endswith("create_request")][0]
+		expected = add_to_date(asked, hours=_settings()["expiry_hours"])
+		self.assertLess(abs((frappe.utils.get_datetime(queued["expires_on"]) - expected).total_seconds()), 60)
+
+	def test_request_survives_when_job_queue_is_down(self):
+		"""Redis down: the agent still gets the guard's message and the request is still written."""
+		from redis.exceptions import ConnectionError as RedisConnectionError
+
+		frappe.set_user(AGENT)
+		note = make_note()
+		frappe.db.commit()  # the rollback below must not take the note with it
+
+		doc = frappe.get_doc("Note", note.name)
+		doc.content = "agent edit while queue is down"
+		with patch("frappe.enqueue", side_effect=RedisConnectionError("queue down")):
+			with self.assertRaises(frappe.ValidationError) as raised:
+				doc.save()
+		self.assertIn("Agent Guard", str(raised.exception))
+
+		frappe.db.rollback()  # what the web request does after the throw
+		frappe.set_user("Administrator")
+
+		req = frappe.db.get_value(
+			"Agent Action Request",
+			{"document_name": note.name, "user": AGENT, "status": "Pending"},
+			["name", "base_modified"],
+			as_dict=True,
+		)
+		self.assertTrue(req)
+		self.assertEqual(frappe.utils.get_datetime(req.base_modified), frappe.utils.get_datetime(note.modified))
+		self.assertEqual(frappe.db.get_value("Note", note.name, "content"), note.content)
+		log_reason = frappe.db.get_value("Agent Action Log", {"request": req.name}, "reason")
+		self.assertIn("job queue unreachable", log_reason)
+
+		errors = frappe.get_all(
+			"Error Log",
+			filters={"method": "Agent Guard: job queue unreachable", "error": ["like", f"%{note.name}%"]},
+			pluck="name",
+		)
+		self.assertEqual(len(errors), 1)
+		frappe.db.delete("Error Log", {"name": ["in", errors]})
+		frappe.db.commit()

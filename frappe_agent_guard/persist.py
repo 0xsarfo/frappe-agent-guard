@@ -25,7 +25,7 @@ def record_block(**kw):
 				"decision": kw.get("decision", "Blocked"),
 				"document_type": kw.get("document_type"),
 				"document_name": kw.get("document_name"),
-				"reason": kw.get("reason"),
+				"reason": (kw.get("reason") or "") + kw.get("note", ""),
 				"changes": kw.get("diff"),
 			}
 		).insert(ignore_permissions=True)
@@ -50,7 +50,7 @@ def create_request(**kw):
 				"proposed_payload": kw.get("payload"),
 				"diff": kw.get("diff"),
 				"summary": kw.get("summary"),
-				"expires_on": add_to_date(now_datetime(), hours=expiry_hours),
+				"expires_on": kw.get("expires_on") or add_to_date(now_datetime(), hours=expiry_hours),
 				"base_modified": kw.get("base_modified"),
 			}
 		).insert(ignore_permissions=True)
@@ -64,7 +64,7 @@ def create_request(**kw):
 				"decision": "Pending Approval",
 				"document_type": kw.get("document_type"),
 				"document_name": kw.get("document_name"),
-				"reason": f"Queued as {request.name}",
+				"reason": f"Queued as {request.name}" + kw.get("note", ""),
 				"request": request.name,
 				"changes": kw.get("diff"),
 			}
@@ -77,3 +77,24 @@ def create_request(**kw):
 			)
 	except Exception:
 		frappe.log_error(title="Agent Guard: create_request failed")
+
+
+QUEUE_DOWN_NOTE = " (job queue unreachable: written after the rollback instead)"
+
+
+def write_without_queue(method, kw, error):
+	"""Fallback when the job queue refused the record: runs right after the rollback.
+
+	Writes the same log or request the background job would have, then leaves an
+	Error Log so an admin sees that the queue was down.
+	"""
+	{"record_block": record_block, "create_request": create_request}[method](**kw, note=QUEUE_DOWN_NOTE)
+	try:
+		frappe.log_error(
+			title="Agent Guard: job queue unreachable",
+			message=f"{method} for {kw.get('document_type')} {kw.get('document_name') or ''} "
+			f"was written without the queue.\n\n{error}",
+		)
+		frappe.db.commit()
+	except Exception:
+		pass

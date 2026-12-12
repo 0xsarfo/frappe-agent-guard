@@ -13,6 +13,7 @@ import json
 
 import frappe
 from frappe import _
+from frappe.utils import add_to_date, now_datetime
 
 # Our own doctypes must never be governed, or logging an action would recurse.
 _OWN_DOCTYPES = {
@@ -209,9 +210,8 @@ def _enforce(doc, operation):
 	diff = _diff_text(doc, operation)
 
 	if level == "Deny":
-		frappe.enqueue(
-			"frappe_agent_guard.persist.record_block",
-			queue="short",
+		_persist(
+			"record_block",
 			agent_profile=profile.name,
 			user=frappe.session.user,
 			operation=operation,
@@ -230,9 +230,8 @@ def _enforce(doc, operation):
 		)
 
 	# Require Approval -> queue it and stop the write.
-	frappe.enqueue(
-		"frappe_agent_guard.persist.create_request",
-		queue="short",
+	_persist(
+		"create_request",
 		agent_profile=profile.name,
 		user=frappe.session.user,
 		operation=operation,
@@ -242,7 +241,9 @@ def _enforce(doc, operation):
 		base_modified=_stored_modified(doc, operation),
 		diff=diff,
 		summary=_rule_summary(doc, operation),
-		expiry_hours=settings["expiry_hours"],
+		# The expiry counts from now, when the agent asked, not from when a worker
+		# gets round to writing the request.
+		expires_on=str(add_to_date(now_datetime(), hours=settings["expiry_hours"])),
 		ai_summaries=settings["ai_summaries"],
 	)
 	frappe.throw(
@@ -257,6 +258,25 @@ def _enforce(doc, operation):
 # --------------------------------------------------------------------------- #
 # Queueing and logging
 # --------------------------------------------------------------------------- #
+def _persist(method, **kw):
+	"""Hand the record of a blocked or queued action to persist.py.
+
+	The guard throws right after this, and the throw rolls back the request's
+	transaction, so the record cannot be written inline. Normally it goes to a
+	background job, which Frappe pushes to Redis at once (not after commit).
+	If the queue cannot take it (Redis down, queue full), the record is written
+	straight after the rollback instead, marked as such, with an Error Log entry,
+	so a queue outage never leaves a blocked action without a trace.
+	"""
+	try:
+		frappe.enqueue(f"frappe_agent_guard.persist.{method}", queue="short", **kw)
+	except Exception:
+		error = frappe.get_traceback(with_context=False)
+		frappe.db.after_rollback.add(
+			lambda: frappe.get_attr("frappe_agent_guard.persist.write_without_queue")(method, kw, error)
+		)
+
+
 def _log(profile, doc, operation, decision, reason=None, request=None):
 	frappe.get_doc(
 		{
