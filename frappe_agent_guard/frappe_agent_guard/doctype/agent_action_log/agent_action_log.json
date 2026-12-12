@@ -46,7 +46,7 @@
    "fieldname": "decision",
    "fieldtype": "Select",
    "label": "Decision",
-   "options": "Allowed\nBlocked\nPending Approval\nApproved\nRejected\nMonitored",
+   "options": "Allowed\nBlocked\nPending Approval\nApproved\nRejected\nMonitored\nExpired\nOutdated",
    "in_standard_filter": 1,
    "in_list_view": 1
   },
@@ -90,7 +90,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-12 00:30:00",
+ "modified": "2026-12-12 13:00:00",
  "module": "Frappe Agent Guard",
  "name": "Agent Action Log",
  "owner": "Administrator",

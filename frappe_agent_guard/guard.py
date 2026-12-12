@@ -239,6 +239,7 @@ def _enforce(doc, operation):
 		document_type=doc.doctype,
 		document_name=doc.name,
 		payload=json.dumps(_proposed_payload(doc, operation), indent=2, default=str),
+		base_modified=_stored_modified(doc, operation),
 		diff=diff,
 		summary=_rule_summary(doc, operation),
 		expiry_hours=settings["expiry_hours"],
@@ -278,6 +279,22 @@ def _log(profile, doc, operation, decision, reason=None, request=None):
 # --------------------------------------------------------------------------- #
 def _clean(data: dict) -> dict:
 	return {k: v for k, v in data.items() if k not in _VOLATILE_FIELDS and not k.startswith("__")}
+
+
+def _stored_modified(doc, operation):
+	"""The document version the agent acted on, so approval can refuse stale intent.
+
+	Frappe loads the stored copy at the start of save/submit/cancel
+	(_doc_before_save, the same copy its own "modified after you opened it" check
+	uses). Reading the database here instead is wrong: validation in the same
+	save may already have written the row (ERPNext's Payment Entry does).
+	A delete has no before-save copy, but its doc was just loaded from the database.
+	"""
+	if operation == "create":
+		return None
+	before = doc.get_doc_before_save()
+	value = before.modified if before else doc.get("modified")
+	return str(value) if value else None
 
 
 def _proposed_payload(doc, operation) -> dict:

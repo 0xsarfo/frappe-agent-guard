@@ -6,7 +6,7 @@ import json
 import frappe
 from frappe import _
 from frappe.model.document import Document
-from frappe.utils import now_datetime
+from frappe.utils import get_datetime, now_datetime
 
 
 class AgentActionRequest(Document):
@@ -14,6 +14,8 @@ class AgentActionRequest(Document):
 	def approve(self, note: str | None = None):
 		"""Approve the request and apply the agent's proposed change server-side."""
 		self._guard_pending()
+		self._refuse_if_expired()
+		self._refuse_if_outdated()
 		self.db_set("status", "Approved")
 		self.db_set("decided_by", frappe.session.user)
 		self.db_set("decided_on", now_datetime())
@@ -44,8 +46,45 @@ class AgentActionRequest(Document):
 		_log(self, "Rejected", f"Rejected by {frappe.session.user}")
 
 	def _guard_pending(self):
-		if self.status != "Pending":
-			frappe.throw(_("This request is {0}, not Pending.").format(frappe.bold(self.status)))
+		# Lock the row and re-read the status, so two reviewers deciding at the
+		# same moment cannot both pass this check: the second one waits, then
+		# sees the first one's decision.
+		status = frappe.db.get_value(self.doctype, self.name, "status", for_update=True)
+		if status != "Pending":
+			frappe.throw(_("This request is {0}, not Pending.").format(frappe.bold(status)))
+
+	def _refuse_if_expired(self):
+		if self.expires_on and get_datetime(self.expires_on) < now_datetime():
+			self._close("Expired", _("Expired on {0}; not applied.").format(self.expires_on))
+			frappe.throw(
+				_("This request expired on {0}. Ask the agent to try again.").format(self.expires_on),
+				title=_("Request Expired"),
+			)
+
+	def _refuse_if_outdated(self):
+		"""Refuse when the document changed (or vanished) after the agent asked."""
+		if self.operation == "create" or not self.base_modified:
+			return
+		current = frappe.db.get_value(self.document_type, self.document_name, "modified")
+		if current is None:
+			why = _("{0} {1} no longer exists.").format(self.document_type, self.document_name)
+		elif get_datetime(current) != get_datetime(self.base_modified):
+			why = _("{0} {1} was changed at {2}, after the agent's request (it saw the version from {3}).").format(
+				self.document_type, self.document_name, current, self.base_modified
+			)
+		else:
+			return
+		self._close("Outdated", why + " " + _("Not applied."))
+		frappe.throw(why + " " + _("Ask the agent to look again and resubmit."), title=_("Request Outdated"))
+
+	def _close(self, status, reason):
+		"""Close the request and log why, committed so the throw that follows cannot undo it."""
+		self.db_set("status", status)
+		self.db_set("decided_by", frappe.session.user)
+		self.db_set("decided_on", now_datetime())
+		self.db_set("decision_note", reason)
+		_log(self, status, reason)
+		frappe.db.commit()
 
 	def _apply(self) -> str:
 		"""Re-run the agent's intended operation, bypassing the guard once."""
@@ -105,3 +144,5 @@ def expire_stale_requests():
 	)
 	for name in stale:
 		frappe.db.set_value("Agent Action Request", name, "status", "Expired")
+	# approve() also refuses an expired request itself, so the gap between
+	# expiry and this hourly run cannot be used to approve one.

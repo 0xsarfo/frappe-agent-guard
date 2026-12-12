@@ -15,6 +15,7 @@
   "document_name",
   "applied_document",
   "expires_on",
+  "base_modified",
   "section_summary",
   "summary",
   "diff",
@@ -54,7 +55,7 @@
    "fieldname": "status",
    "fieldtype": "Select",
    "label": "Status",
-   "options": "Pending\nApproved\nRejected\nApplied\nFailed\nExpired",
+   "options": "Pending\nApproved\nRejected\nApplied\nFailed\nExpired\nOutdated",
    "read_only": 1,
    "in_standard_filter": 1,
    "in_list_view": 1
@@ -89,6 +90,13 @@
    "fieldtype": "Datetime",
    "label": "Expires On",
    "read_only": 1
+  },
+  {
+   "fieldname": "base_modified",
+   "fieldtype": "Datetime",
+   "label": "Document Version Seen",
+   "read_only": 1,
+   "description": "When the agent asked, the document was last modified at this time. If it has changed since, approval is refused."
   },
   {
    "fieldname": "section_summary",
@@ -145,7 +153,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-12 00:30:00",
+ "modified": "2026-12-12 13:00:00",
  "module": "Frappe Agent Guard",
  "name": "Agent Action Request",
  "owner": "Administrator",

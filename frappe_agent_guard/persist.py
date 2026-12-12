@@ -51,6 +51,7 @@ def create_request(**kw):
 				"diff": kw.get("diff"),
 				"summary": kw.get("summary"),
 				"expires_on": add_to_date(now_datetime(), hours=expiry_hours),
+				"base_modified": kw.get("base_modified"),
 			}
 		).insert(ignore_permissions=True)
 

@@ -17,6 +17,9 @@ frappe.ui.form.on("Agent Action Request", {
 						args: { note: values.note },
 						freeze: true,
 						freeze_message: __("Applying the agent's action..."),
+						// A refused approval (expired or outdated) closes the request
+						// on the server: reload so the new status shows.
+						error: () => frm.reload_doc(),
 					}).then((r) => {
 						frappe.show_alert({
 							message: __("Applied as {0}", [r.message]),
