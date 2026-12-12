@@ -1,0 +1,101 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "creation": "2026-12-12 00:30:00",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "enabled",
+  "log_reads",
+  "default_approval_expiry_hours",
+  "section_ai",
+  "enable_ai_summaries",
+  "ai_provider",
+  "ai_model",
+  "ai_api_key",
+  "ai_help"
+ ],
+ "fields": [
+  {
+   "default": "1",
+   "description": "Master switch. When off, Agent Guard does nothing and all agent actions pass through unchanged.",
+   "fieldname": "enabled",
+   "fieldtype": "Check",
+   "label": "Agent Guard Enabled"
+  },
+  {
+   "default": "0",
+   "description": "Log read operations too. Off by default because reads are frequent and low risk.",
+   "fieldname": "log_reads",
+   "fieldtype": "Check",
+   "label": "Log Reads"
+  },
+  {
+   "default": "24",
+   "fieldname": "default_approval_expiry_hours",
+   "fieldtype": "Int",
+   "label": "Approval Expiry (hours)"
+  },
+  {
+   "fieldname": "section_ai",
+   "fieldtype": "Section Break",
+   "label": "Optional AI Summaries"
+  },
+  {
+   "default": "0",
+   "description": "Use an LLM to write a plain-language summary of each pending action. Optional and off by default; Agent Guard never needs a model to work.",
+   "fieldname": "enable_ai_summaries",
+   "fieldtype": "Check",
+   "label": "Enable AI Summaries"
+  },
+  {
+   "default": "Claude",
+   "depends_on": "enable_ai_summaries",
+   "fieldname": "ai_provider",
+   "fieldtype": "Select",
+   "label": "Provider",
+   "options": "Claude\nOpenAI\nCustom"
+  },
+  {
+   "depends_on": "enable_ai_summaries",
+   "fieldname": "ai_model",
+   "fieldtype": "Data",
+   "label": "Model",
+   "default": "claude-haiku-5-5"
+  },
+  {
+   "depends_on": "enable_ai_summaries",
+   "description": "Stored encrypted in the site; never written to the repository or logs.",
+   "fieldname": "ai_api_key",
+   "fieldtype": "Password",
+   "label": "API Key"
+  },
+  {
+   "depends_on": "enable_ai_summaries",
+   "fieldname": "ai_help",
+   "fieldtype": "HTML",
+   "options": "<p class='text-muted small'>The summary is best-effort. If the provider call fails, the action is still queued with a rule-based summary.</p>"
+  }
+ ],
+ "issingle": 1,
+ "links": [],
+ "modified": "2026-12-12 00:30:00",
+ "module": "Frappe Agent Guard",
+ "name": "Agent Guard Settings",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "print": 1,
+   "read": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  }
+ ],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": []
+}

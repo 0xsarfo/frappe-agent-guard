@@ -1,0 +1,42 @@
+# Frappe Agent Guard
+
+Scope, log, and approve what AI agents do in Frappe and ERPNext.
+
+Frappe v16 ships a built-in [MCP server](https://docs.frappe.io/framework/guides-integration/mcp), so an AI agent (Claude, Codex, or a Raven agent) can read and write documents on your site. Agent Guard is the layer that decides **what the agent is allowed to do, keeps a record of everything it does, and holds risky actions for a human** before they happen.
+
+It works at the data layer, not the model layer, so it is provider-agnostic — the same whether the agent is driven by Claude, GPT, or a local model. It needs no AI API key to run.
+
+## How it works
+
+The MCP server runs every agent write through Frappe's normal document lifecycle, signed in as a Frappe user. Agent Guard hooks the standard document events and recognises an agent by matching the session user to an **Agent Profile**. Nothing in the MCP server is patched or wrapped, so upgrades are safe.
+
+For a normal (non-agent) user, every handler returns after a single cache lookup, so there is no measurable cost on ordinary traffic.
+
+## What you get
+
+- **Agent Profile** — register the Frappe user an agent signs in as, and its policy.
+- **Per-document-type policy** — for each DocType, set read/create/write/submit/cancel/delete to **Allow**, **Require Approval**, or **Deny**. Anything not listed falls back to the profile's default action.
+- **Enforcement modes** — *Enforce* (act on the policy), *Monitor* (log everything, block nothing — for a safe rollout), or *Disabled*.
+- **Agent Action Log** — one immutable record of every agent action: who, what, which document, the field diff, and the decision.
+- **Agent Action Request** — a Require-Approval action is captured here and the write is stopped. A reviewer approves or rejects it in the Desk; on approval, Agent Guard performs the action server-side.
+- **Optional AI summaries** — turn on a plain-language summary of each pending action ("submit a ₵12,000 payment to a new supplier"). Off by default; works with any provider; your key is stored encrypted in the site and never leaves it.
+
+## Install
+
+```bash
+bench get-app https://github.com/0xsarfo/frappe-agent-guard
+bench --site your-site install-app frappe_agent_guard
+bench --site your-site migrate
+```
+
+## Quick start
+
+1. Create a Frappe user for your agent (or reuse one) and connect your MCP client to it.
+2. **Agent Profile** → New: set the user, pick **Monitor** first to watch what the agent does.
+3. Add policy rows for the DocTypes the agent should touch.
+4. Switch the profile to **Enforce** when you are happy with the rules.
+5. Pending actions show up in **Agent Action Request**; approve or reject them there.
+
+## License
+
+MIT

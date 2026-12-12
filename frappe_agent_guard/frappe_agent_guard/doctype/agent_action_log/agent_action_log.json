@@ -1,0 +1,110 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "autoname": "format:AGL-{YYYY}-{#####}",
+ "creation": "2026-12-12 00:30:00",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "agent_profile",
+  "user",
+  "operation",
+  "decision",
+  "column_break_1",
+  "document_type",
+  "document_name",
+  "request",
+  "section_detail",
+  "reason",
+  "changes"
+ ],
+ "fields": [
+  {
+   "fieldname": "agent_profile",
+   "fieldtype": "Link",
+   "label": "Agent Profile",
+   "options": "Agent Profile",
+   "in_standard_filter": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "user",
+   "fieldtype": "Link",
+   "label": "User",
+   "options": "User",
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "operation",
+   "fieldtype": "Select",
+   "label": "Operation",
+   "options": "read\ncreate\nwrite\nsubmit\ncancel\ndelete",
+   "in_standard_filter": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "decision",
+   "fieldtype": "Select",
+   "label": "Decision",
+   "options": "Allowed\nBlocked\nPending Approval\nApproved\nRejected\nMonitored",
+   "in_standard_filter": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "column_break_1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "document_type",
+   "fieldtype": "Data",
+   "label": "Document Type",
+   "in_standard_filter": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "document_name",
+   "fieldtype": "Data",
+   "label": "Document Name",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "request",
+   "fieldtype": "Link",
+   "label": "Action Request",
+   "options": "Agent Action Request"
+  },
+  {
+   "fieldname": "section_detail",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "reason",
+   "fieldtype": "Small Text",
+   "label": "Reason"
+  },
+  {
+   "fieldname": "changes",
+   "fieldtype": "Code",
+   "label": "Changes (JSON)",
+   "options": "JSON"
+  }
+ ],
+ "in_create": 1,
+ "links": [],
+ "modified": "2026-12-12 00:30:00",
+ "module": "Frappe Agent Guard",
+ "name": "Agent Action Log",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "read": 1,
+   "report": 1,
+   "export": 1,
+   "role": "System Manager"
+  }
+ ],
+ "read_only": 1,
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": []
+}

@@ -1,0 +1,90 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "creation": "2026-12-12 00:30:00",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "document_type",
+  "read",
+  "create",
+  "write",
+  "submit",
+  "cancel",
+  "delete"
+ ],
+ "fields": [
+  {
+   "fieldname": "document_type",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Document Type",
+   "options": "DocType",
+   "reqd": 1,
+   "columns": 3
+  },
+  {
+   "default": "Allow",
+   "fieldname": "read",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Read",
+   "options": "Allow\nDeny",
+   "columns": 1
+  },
+  {
+   "default": "Require Approval",
+   "fieldname": "create",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Create",
+   "options": "Allow\nRequire Approval\nDeny",
+   "columns": 1
+  },
+  {
+   "default": "Require Approval",
+   "fieldname": "write",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Write",
+   "options": "Allow\nRequire Approval\nDeny",
+   "columns": 1
+  },
+  {
+   "default": "Require Approval",
+   "fieldname": "submit",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Submit",
+   "options": "Allow\nRequire Approval\nDeny",
+   "columns": 1
+  },
+  {
+   "default": "Deny",
+   "fieldname": "cancel",
+   "fieldtype": "Select",
+   "label": "Cancel",
+   "options": "Allow\nRequire Approval\nDeny"
+  },
+  {
+   "default": "Deny",
+   "fieldname": "delete",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Delete",
+   "options": "Allow\nRequire Approval\nDeny",
+   "columns": 1
+  }
+ ],
+ "istable": 1,
+ "links": [],
+ "modified": "2026-12-12 00:30:00",
+ "module": "Frappe Agent Guard",
+ "name": "Agent Policy",
+ "owner": "Administrator",
+ "permissions": [],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": []
+}
