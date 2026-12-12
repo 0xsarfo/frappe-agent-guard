@@ -13,16 +13,36 @@ import json
 
 import frappe
 from frappe import _
-from frappe.utils import add_to_date, now_datetime
 
 # Our own doctypes must never be governed, or logging an action would recurse.
-SKIP_DOCTYPES = {
+_OWN_DOCTYPES = {
 	"Agent Profile",
 	"Agent Policy",
 	"Agent Action Log",
 	"Agent Action Request",
 	"Agent Guard Settings",
 }
+
+# Frappe writes these as side effects of other actions, not as things an agent
+# intends. Governing them is noise, so they are skipped.
+_INTERNAL_DOCTYPES = {
+	"Version",
+	"Comment",
+	"Communication",
+	"Activity Log",
+	"Access Log",
+	"View Log",
+	"Route History",
+	"Notification Log",
+	"Email Queue",
+	"Email Queue Recipient",
+	"Document Follow",
+	"Scheduled Job Log",
+	"Error Log",
+	"DocShare",
+}
+
+SKIP_DOCTYPES = _OWN_DOCTYPES | _INTERNAL_DOCTYPES
 
 # Document metadata we do not store in a proposed payload.
 _VOLATILE_FIELDS = {
@@ -160,8 +180,24 @@ def _enforce(doc, operation):
 		_log(profile, doc, operation, "Allowed")
 		return
 
+	# Deny and Require Approval both throw, which rolls back this transaction.
+	# So their audit log / request are written by a background job (persist.py),
+	# in a transaction the rollback cannot touch.
+	diff = _diff_text(doc, operation)
+
 	if level == "Deny":
-		_log(profile, doc, operation, "Blocked", reason="Denied by policy")
+		frappe.enqueue(
+			"frappe_agent_guard.persist.record_block",
+			queue="short",
+			agent_profile=profile.name,
+			user=frappe.session.user,
+			operation=operation,
+			decision="Blocked",
+			document_type=doc.doctype,
+			document_name=doc.name,
+			reason="Denied by policy",
+			diff=diff,
+		)
 		frappe.throw(
 			_("Agent Guard blocked this action: {0} on {1} is not permitted for agent {2}.").format(
 				operation, doc.doctype, profile.name
@@ -171,13 +207,25 @@ def _enforce(doc, operation):
 		)
 
 	# Require Approval -> queue it and stop the write.
-	request = _queue_request(profile, doc, operation, settings)
-	_log(profile, doc, operation, "Pending Approval", reason=f"Queued as {request}", request=request)
+	frappe.enqueue(
+		"frappe_agent_guard.persist.create_request",
+		queue="short",
+		agent_profile=profile.name,
+		user=frappe.session.user,
+		operation=operation,
+		document_type=doc.doctype,
+		document_name=doc.name,
+		payload=json.dumps(_proposed_payload(doc, operation), indent=2, default=str),
+		diff=diff,
+		summary=_rule_summary(doc, operation),
+		expiry_hours=settings["expiry_hours"],
+		ai_summaries=settings["ai_summaries"],
+	)
 	frappe.throw(
 		_(
 			"Agent Guard queued this action for human approval: {0} on {1}. "
-			"Request {2} is pending; it will apply once a reviewer approves."
-		).format(operation, doc.doctype, request),
+			"It will apply once a reviewer approves it in Agent Action Request."
+		).format(operation, doc.doctype),
 		title=_("Pending Approval"),
 	)
 
@@ -185,34 +233,6 @@ def _enforce(doc, operation):
 # --------------------------------------------------------------------------- #
 # Queueing and logging
 # --------------------------------------------------------------------------- #
-def _queue_request(profile, doc, operation, settings):
-	payload = _proposed_payload(doc, operation)
-	diff = _diff_text(doc, operation)
-	request = frappe.get_doc(
-		{
-			"doctype": "Agent Action Request",
-			"agent_profile": profile.name,
-			"user": frappe.session.user,
-			"operation": operation,
-			"status": "Pending",
-			"document_type": doc.doctype,
-			"document_name": doc.name,
-			"proposed_payload": json.dumps(payload, indent=2, default=str),
-			"diff": diff,
-			"summary": _rule_summary(doc, operation),
-			"expires_on": add_to_date(now_datetime(), hours=settings["expiry_hours"]),
-		}
-	).insert(ignore_permissions=True)
-
-	if settings["ai_summaries"]:
-		frappe.enqueue(
-			"frappe_agent_guard.ai.write_summary",
-			queue="short",
-			request_name=request.name,
-		)
-	return request.name
-
-
 def _log(profile, doc, operation, decision, reason=None, request=None):
 	frappe.get_doc(
 		{
