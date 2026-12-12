@@ -89,7 +89,6 @@
    "options": "JSON"
   }
  ],
- "in_create": 1,
  "links": [],
  "modified": "2026-12-12 00:30:00",
  "module": "Frappe Agent Guard",
@@ -103,7 +102,6 @@
    "role": "System Manager"
   }
  ],
- "read_only": 1,
  "sort_field": "creation",
  "sort_order": "DESC",
  "states": []

@@ -42,7 +42,25 @@ _INTERNAL_DOCTYPES = {
 	"DocShare",
 }
 
-SKIP_DOCTYPES = _OWN_DOCTYPES | _INTERNAL_DOCTYPES
+# Schema and configuration doctypes. These are written by migrations, fixtures
+# and app installs, never by an agent doing business work, and guarding them can
+# break schema sync. They are always skipped.
+_SCHEMA_DOCTYPES = {
+	"DocType",
+	"DocField",
+	"DocPerm",
+	"Custom Field",
+	"Property Setter",
+	"Customize Form",
+	"Module Def",
+	"Package",
+	"Client Script",
+	"Server Script",
+	"Patch Log",
+	"Installed Application",
+}
+
+SKIP_DOCTYPES = _OWN_DOCTYPES | _INTERNAL_DOCTYPES | _SCHEMA_DOCTYPES
 
 # Document metadata we do not store in a proposed payload.
 _VOLATILE_FIELDS = {
@@ -159,7 +177,12 @@ def _enforce(doc, operation):
 		return
 	if doc.doctype in SKIP_DOCTYPES:
 		return
-	if frappe.flags.in_install or frappe.flags.in_migrate or frappe.flags.in_patch:
+	if (
+		frappe.flags.in_install
+		or frappe.flags.in_migrate
+		or frappe.flags.in_patch
+		or frappe.flags.in_import
+	):
 		return
 
 	settings = _settings()
