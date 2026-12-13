@@ -16,6 +16,7 @@ class AgentActionRequest(Document):
 		self._guard_pending()
 		self._refuse_if_expired()
 		self._refuse_if_outdated()
+		self._refuse_if_policy_now_denies()
 		self.db_set("status", "Approved")
 		self.db_set("decided_by", frappe.session.user)
 		self.db_set("decided_on", now_datetime())
@@ -76,6 +77,29 @@ class AgentActionRequest(Document):
 			return
 		self._close("Outdated", why + " " + _("Not applied."))
 		frappe.throw(why + " " + _("Ask the agent to look again and resubmit."), title=_("Request Outdated"))
+
+	def _refuse_if_policy_now_denies(self):
+		"""Refuse when the agent's policy was tightened to Deny after it asked.
+
+		The request records what the agent wanted, not the rule it was asked under.
+		If an admin has since switched this action to Deny, or removed the agent's
+		profile, approving must not apply it with the guard stood down.
+		"""
+		from frappe_agent_guard.guard import _policy_level
+
+		if not frappe.db.exists("Agent Profile", self.agent_profile):
+			why = _("Agent Profile {0} no longer exists.").format(self.agent_profile)
+		else:
+			profile = frappe.get_doc("Agent Profile", self.agent_profile)  # fresh, not cached
+			if profile.enforcement_mode != "Enforce" or not profile.enabled:
+				return
+			if _policy_level(profile, self.document_type, self.operation) != "Deny":
+				return
+			why = _("The policy for {0} on {1} was changed to Deny after the agent asked.").format(
+				self.operation, self.document_type
+			)
+		self._close("Refused", why + " " + _("Not applied."))
+		frappe.throw(why + " " + _("Not applied."), title=_("Request Refused"))
 
 	def _close(self, status, reason):
 		"""Close the request and log why, committed so the throw that follows cannot undo it."""

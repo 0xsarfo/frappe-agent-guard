@@ -38,7 +38,7 @@
    "fieldname": "operation",
    "fieldtype": "Select",
    "label": "Operation",
-   "options": "read\ncreate\nwrite\nsubmit\ncancel\ndelete",
+   "options": "read\ncreate\nwrite\nsubmit\ncancel\ndelete\ncall",
    "in_standard_filter": 1,
    "in_list_view": 1
   },
@@ -46,7 +46,7 @@
    "fieldname": "decision",
    "fieldtype": "Select",
    "label": "Decision",
-   "options": "Allowed\nBlocked\nPending Approval\nApproved\nRejected\nMonitored\nExpired\nOutdated",
+   "options": "Allowed\nBlocked\nPending Approval\nApproved\nRejected\nMonitored\nExpired\nOutdated\nRefused",
    "in_standard_filter": 1,
    "in_list_view": 1
   },
@@ -90,7 +90,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-12 13:00:00",
+ "modified": "2026-12-13 12:00:00.000000",
  "module": "Frappe Agent Guard",
  "name": "Agent Action Log",
  "owner": "Administrator",

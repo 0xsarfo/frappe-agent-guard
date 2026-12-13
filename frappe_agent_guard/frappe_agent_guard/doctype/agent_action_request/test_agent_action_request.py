@@ -233,3 +233,61 @@ class TestAgentActionRequest(IntegrationTestCase):
 		self.assertEqual(len(errors), 1)
 		frappe.db.delete("Error Log", {"name": ["in", errors]})
 		frappe.db.commit()
+
+	def _set_note_policy(self, **levels):
+		profile = frappe.get_doc("Agent Profile", PROFILE)
+		row = next(r for r in profile.policies if r.document_type == "Note")
+		row.update(levels)
+		profile.save(ignore_permissions=True)
+		frappe.db.commit()
+
+	def test_approve_refused_when_policy_changed_to_deny(self):
+		"""An admin tightens the rule while the request waits: the old request must not apply."""
+		note = make_note()
+		req = make_request("write", note, {"content": "agent edit"}, note.modified)
+
+		self._set_note_policy(write="Deny")
+		try:
+			with self.assertRaises(frappe.ValidationError):
+				req.approve()
+		finally:
+			self._set_note_policy(write="Require Approval")
+
+		req.reload()
+		self.assertEqual(req.status, "Refused")
+		self.assertIn("changed to Deny", req.decision_note)
+		self.assertEqual(frappe.db.get_value("Note", note.name, "content"), "first")
+		self.assertTrue(frappe.db.exists("Agent Action Log", {"request": req.name, "decision": "Refused"}))
+
+	def test_approve_still_applies_when_policy_unchanged(self):
+		note = make_note()
+		req = make_request("write", note, {"content": "agent edit"}, note.modified)
+		self._set_note_policy(write="Require Approval")
+		req.approve()
+		req.reload()
+		self.assertEqual(req.status, "Applied")
+
+	def test_cancel_request_lists_linked_documents(self):
+		"""The reviewer of a cancel sees what else it reaches, not only the document itself."""
+		from frappe_agent_guard import guard
+
+		note = make_note()
+		linked = [{"doctype": "Bank Transaction", "name": "BT-0001", "docstatus": 1}]
+		with patch("frappe.desk.form.linked_with.collect_cancellation_blockers", return_value=(linked, False)):
+			text = guard._diff_text(note, "cancel")
+			summary = guard._rule_summary(frappe.get_doc("Note", note.name), "cancel")
+		self.assertIn("This also affects 1 submitted document(s)", text)
+		self.assertIn("Bank Transaction BT-0001 (links to it)", text)
+		self.assertIn("also affects 1 linked submitted document(s)", summary)
+
+	def test_outgoing_links_reach_submitted_targets_only(self):
+		"""A payment's invoice rows count; links to non-submittable masters do not."""
+		from frappe_agent_guard import guard
+
+		note = make_note()
+		with patch("frappe.desk.form.linked_with.collect_cancellation_blockers", return_value=([], False)), patch.object(
+			guard, "_outgoing_links", return_value=iter([("Sales Invoice", "SINV-1"), ("Sales Invoice", "SINV-DRAFT")])
+		), patch("frappe.db.get_value", side_effect=lambda dt, name, field: 1 if name == "SINV-1" else 0):
+			found, truncated = guard._affected_documents(note)
+		self.assertEqual(found, [("Sales Invoice", "SINV-1", "referenced by it")])
+		self.assertFalse(truncated)

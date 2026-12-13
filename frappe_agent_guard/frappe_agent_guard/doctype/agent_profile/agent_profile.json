@@ -14,6 +14,9 @@
   "default_action",
   "section_policies",
   "policies",
+  "section_methods",
+  "method_action",
+  "allowed_methods",
   "section_notes",
   "description"
  ],
@@ -76,6 +79,26 @@
    "options": "Agent Policy"
   },
   {
+   "fieldname": "section_methods",
+   "fieldtype": "Section Break",
+   "label": "API Methods",
+   "description": "A whitelisted method can write to the database without document events (db_set, frappe.db.set_value), so the policies above cannot see inside it. Methods that only read, or that write through the normal document lifecycle, are always allowed."
+  },
+  {
+   "fieldname": "method_action",
+   "fieldtype": "Select",
+   "label": "Other Methods",
+   "options": "Deny\nAllow",
+   "default": "Deny",
+   "description": "What happens when the agent calls any other method. Deny blocks it unless it is in Allowed Methods."
+  },
+  {
+   "fieldname": "allowed_methods",
+   "fieldtype": "Small Text",
+   "label": "Allowed Methods",
+   "description": "One per line: a dotted path (erpnext.accounts.utils.get_balance_on) or DocType:method for a document method (Payment Entry:get_outstanding). * matches anything."
+  },
+  {
    "fieldname": "section_notes",
    "fieldtype": "Section Break",
    "label": "Notes"
@@ -87,7 +110,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-12 00:30:00",
+ "modified": "2026-12-13 12:00:00.000000",
  "module": "Frappe Agent Guard",
  "name": "Agent Profile",
  "owner": "Administrator",

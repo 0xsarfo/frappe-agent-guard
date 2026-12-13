@@ -340,7 +340,85 @@ def _diff_text(doc, operation) -> str:
 				lines.append(f"{field}: {old!r} -> {new!r}")
 		return f"Update {doc.doctype} {doc.name}\n" + "\n".join(lines[:40])
 
-	return f"{operation.title()} {doc.doctype} {doc.name}"
+	text = f"{operation.title()} {doc.doctype} {doc.name}"
+	if operation in ("cancel", "delete"):
+		text += _affected_text(doc)
+	return text
+
+
+# --------------------------------------------------------------------------- #
+# What a cancel or delete reaches beyond the document itself
+# --------------------------------------------------------------------------- #
+AFFECTED_LIMIT = 50
+
+
+def _affected_documents(doc) -> tuple[list[tuple[str, str, str]], bool]:
+	"""Submitted documents a cancel or delete of ``doc`` reaches.
+
+	Two directions, because a reviewer who only sees the payment approves half
+	of what happens:
+	- documents that point at it (a Bank Transaction matched to the payment),
+	  the same list Frappe's own "cancel all linked documents" dialog walks;
+	- submitted documents it points at (the invoices a Payment Entry is
+	  allocated to), whose balances change when it is cancelled.
+	Returns (doctype, name, how) rows and whether the list was cut short.
+	"""
+	cached = doc.flags.get("agent_guard_affected")
+	if cached is not None:
+		return cached  # the diff and the summary both ask
+	found, seen, truncated = [], {(doc.doctype, doc.name)}, False
+
+	def add(doctype, name, how):
+		if (doctype, name) not in seen:
+			seen.add((doctype, name))
+			found.append((doctype, name, how))
+
+	try:
+		from frappe.desk.form.linked_with import collect_cancellation_blockers
+
+		docs, truncated = collect_cancellation_blockers(doc.doctype, doc.name, limit=AFFECTED_LIMIT)
+		for d in docs:
+			add(d["doctype"], d["name"], "links to it")
+	except Exception:
+		frappe.log_error(title="Agent Guard: could not list linked documents")
+
+	for doctype, name in _outgoing_links(doc):
+		if len(found) >= AFFECTED_LIMIT:
+			truncated = True
+			break
+		if frappe.db.get_value(doctype, name, "docstatus") == 1:
+			add(doctype, name, "referenced by it")
+
+	doc.flags.agent_guard_affected = (found, truncated)
+	return found, truncated
+
+
+def _outgoing_links(doc):
+	"""(doctype, name) of every submittable document ``doc`` or its rows link to."""
+	for d in [doc, *doc.get_all_children()]:
+		meta = frappe.get_meta(d.doctype)
+		for df in meta.get_link_fields() + meta.get_dynamic_link_fields():
+			if df.fieldname == "amended_from":
+				continue
+			target = df.options if df.fieldtype == "Link" else d.get(df.options)
+			value = d.get(df.fieldname)
+			if not (target and value) or target in SKIP_DOCTYPES:
+				continue
+			try:
+				if not frappe.get_meta(target).is_submittable:
+					continue
+			except frappe.DoesNotExistError:
+				continue
+			yield target, value
+
+
+def _affected_text(doc) -> str:
+	found, truncated = _affected_documents(doc)
+	if not found:
+		return "\nNo other submitted documents are linked to it."
+	lines = [f"- {dt} {name} ({how})" for dt, name, how in found]
+	more = f"\n(more than {AFFECTED_LIMIT}: list cut short)" if truncated else ""
+	return f"\nThis also affects {len(found)} submitted document(s):\n" + "\n".join(lines) + more
 
 
 def _rule_summary(doc, operation) -> str:
@@ -352,4 +430,9 @@ def _rule_summary(doc, operation) -> str:
 		"cancel": "cancel",
 		"delete": "delete",
 	}.get(operation, operation)
-	return f"Agent wants to {verb} {doc.doctype} {title}".strip()
+	summary = f"Agent wants to {verb} {doc.doctype} {title}".strip()
+	if operation in ("cancel", "delete"):
+		found, truncated = _affected_documents(doc)
+		if found:
+			summary += f" (also affects {len(found)}{'+' if truncated else ''} linked submitted document(s))"
+	return summary

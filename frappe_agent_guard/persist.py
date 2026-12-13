@@ -28,7 +28,8 @@ def record_block(**kw):
 				"reason": (kw.get("reason") or "") + kw.get("note", ""),
 				"changes": kw.get("diff"),
 			}
-		).insert(ignore_permissions=True)
+		# A blocked method call can name a doctype that does not exist.
+		).insert(ignore_permissions=True, ignore_links=True)
 		frappe.db.commit()
 	except Exception:
 		frappe.log_error(title="Agent Guard: record_block failed")

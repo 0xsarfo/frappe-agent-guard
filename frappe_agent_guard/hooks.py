@@ -22,6 +22,9 @@ doc_events = {
 	}
 }
 
+# Method control: runs once Frappe knows who is calling, before routing.
+auth_hooks = ["frappe_agent_guard.methods.check_request"]
+
 # Read control for agents (single-document reads, e.g. MCP get_doc).
 has_permission = {
 	"*": "frappe_agent_guard.permissions.has_permission",
